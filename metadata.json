@@ -1,0 +1,6 @@
+{
+  "name": "오디오북 포인트 도서관",
+  "description": "오디오북을 청취하면 실제 청취 시간에 비례해 포인트가 적립되고, 적립된 포인트로 새로운 오디오북을 구매할 수 있는 리워드형 오디오북 도서관 PWA",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

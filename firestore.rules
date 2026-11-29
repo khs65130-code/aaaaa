@@ -1,0 +1,434 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'khs65130@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'userId', 'email', 'nickname', 'currentPoints', 'totalEarnedPoints',
+          'totalUsedPoints', 'todayEarnedPoints', 'todayDate', 'role', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'email', 'nickname', 'currentPoints', 'totalEarnedPoints',
+          'totalUsedPoints', 'todayEarnedPoints', 'todayDate', 'role', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.userId)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 40
+        && data.currentPoints is int && data.currentPoints >= 0 && data.currentPoints <= 10000000
+        && data.totalEarnedPoints is int && data.totalEarnedPoints >= 0 && data.totalEarnedPoints <= 10000000
+        && data.totalUsedPoints is int && data.totalUsedPoints >= 0 && data.totalUsedPoints <= 10000000
+        && data.todayEarnedPoints is int && data.todayEarnedPoints >= 0 && data.todayEarnedPoints <= 1000000
+        && isDateString(data.todayDate)
+        && data.role in ['member', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRole(data) {
+      return data.keys().hasAll(['userId', 'grantedAt'])
+        && data.keys().hasOnly(['userId', 'grantedAt'])
+        && isValidId(data.userId)
+        && data.grantedAt is timestamp;
+    }
+
+    function isValidAudiobook(data) {
+      return data.keys().hasAll([
+          'audiobookId', 'title', 'author', 'narrator', 'description',
+          'coverImage', 'audioFile', 'duration', 'category', 'isFree',
+          'pointPrice', 'isActive', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'audiobookId', 'title', 'author', 'narrator', 'description',
+          'coverImage', 'audioFile', 'duration', 'category', 'isFree',
+          'pointPrice', 'isActive', 'featuredTag', 'audioStatus', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.audiobookId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 80
+        && data.narrator is string && data.narrator.size() >= 1 && data.narrator.size() <= 80
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 2000
+        && data.coverImage is string && data.coverImage.size() <= 1000
+        && data.audioFile is string && data.audioFile.size() <= 1000
+        && data.duration is int && data.duration >= 1 && data.duration <= 86400
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 40
+        && data.isFree is bool
+        && data.pointPrice is int && data.pointPrice >= 0 && data.pointPrice <= 100000
+        && data.isActive is bool
+        && (!('featuredTag' in data) || (data.featuredTag is string && data.featuredTag.size() <= 40))
+        && (!('audioStatus' in data) || (data.audioStatus in ['attached', 'test_stream']))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListeningHistory(data) {
+      return data.keys().hasAll([
+          'historyId', 'userId', 'audiobookId', 'audiobookTitle', 'usageType',
+          'listeningDate', 'actualListeningSeconds', 'uncreditedSeconds',
+          'earnedPoints', 'lastPosition', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'historyId', 'userId', 'audiobookId', 'audiobookTitle', 'usageType',
+          'listeningDate', 'actualListeningSeconds', 'uncreditedSeconds',
+          'earnedPoints', 'lastPosition', 'completed', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.historyId)
+        && isValidId(data.userId)
+        && isValidId(data.audiobookId)
+        && data.audiobookTitle is string && data.audiobookTitle.size() >= 1 && data.audiobookTitle.size() <= 120
+        && data.usageType in ['free', 'purchased']
+        && isDateString(data.listeningDate)
+        && data.actualListeningSeconds is int && data.actualListeningSeconds >= 0 && data.actualListeningSeconds <= 10000000
+        && data.uncreditedSeconds is int && data.uncreditedSeconds >= 0 && data.uncreditedSeconds < 60
+        && data.earnedPoints is int && data.earnedPoints >= 0 && data.earnedPoints <= 1000000
+        && data.lastPosition is int && data.lastPosition >= 0 && data.lastPosition <= 86400
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPointTransaction(data) {
+      return data.keys().hasAll([
+          'transactionId', 'userId', 'transactionType', 'points', 'balanceAfter', 'description', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'transactionId', 'userId', 'transactionType', 'points', 'balanceAfter',
+          'description', 'audiobookId', 'verificationSig', 'createdAt'
+        ])
+        && isValidId(data.transactionId)
+        && isValidId(data.userId)
+        && data.transactionType in ['listening_earn', 'audiobook_purchase', 'mock_charge', 'admin_adjustment']
+        && data.points is int && data.points >= -100000 && data.points <= 100000
+        && data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 10000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 200
+        && (!('audiobookId' in data) || (isValidId(data.audiobookId)))
+        && (!('verificationSig' in data) || (data.verificationSig is string && data.verificationSig.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookmark(data) {
+      return data.keys().hasAll([
+          'bookmarkId', 'userId', 'audiobookId', 'audiobookTitle', 'playbackPosition', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'bookmarkId', 'userId', 'audiobookId', 'audiobookTitle', 'playbackPosition', 'note', 'createdAt'
+        ])
+        && isValidId(data.bookmarkId)
+        && isValidId(data.userId)
+        && isValidId(data.audiobookId)
+        && data.audiobookTitle is string && data.audiobookTitle.size() >= 1 && data.audiobookTitle.size() <= 120
+        && data.playbackPosition is int && data.playbackPosition >= 0 && data.playbackPosition <= 86400
+        && (!('note' in data) || (data.note is string && data.note.size() <= 120))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPurchase(data) {
+      return data.keys().hasAll([
+          'purchaseId', 'userId', 'audiobookId', 'audiobookTitle', 'pointPrice', 'purchasedAt', 'status'
+        ])
+        && data.keys().hasOnly([
+          'purchaseId', 'userId', 'audiobookId', 'audiobookTitle', 'pointPrice', 'purchasedAt', 'status'
+        ])
+        && isValidId(data.purchaseId)
+        && isValidId(data.userId)
+        && isValidId(data.audiobookId)
+        && data.audiobookTitle is string && data.audiobookTitle.size() >= 1 && data.audiobookTitle.size() <= 120
+        && data.pointPrice is int && data.pointPrice >= 1 && data.pointPrice <= 100000
+        && data.purchasedAt is timestamp
+        && data.status in ['completed', 'refunded'];
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'paymentId', 'userId', 'packageName', 'paymentMethod', 'payerLabel',
+          'paymentAmount', 'chargedPoints', 'paymentStatus', 'transactionNumber', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'paymentId', 'userId', 'packageName', 'paymentMethod', 'payerLabel',
+          'paymentAmount', 'chargedPoints', 'paymentStatus', 'transactionNumber', 'createdAt'
+        ])
+        && isValidId(data.paymentId)
+        && isValidId(data.userId)
+        && data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 40
+        && data.paymentMethod in ['bank_transfer', 'credit_card']
+        && data.payerLabel is string && data.payerLabel.size() >= 1 && data.payerLabel.size() <= 60
+        && data.paymentAmount is int && data.paymentAmount >= 100 && data.paymentAmount <= 1000000
+        && data.chargedPoints is int && data.chargedPoints >= 100 && data.chargedPoints <= 1000000
+        && data.paymentStatus == 'mock_completed'
+        && data.transactionNumber is string && data.transactionNumber.size() >= 4 && data.transactionNumber.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['configId', 'isActive', 'packagesJson', 'updatedAt'])
+        && data.keys().hasOnly(['configId', 'isActive', 'packagesJson', 'updatedAt'])
+        && isValidId(data.configId)
+        && data.isActive is bool
+        && data.packagesJson is string && data.packagesJson.size() >= 2 && data.packagesJson.size() <= 4000
+        && data.updatedAt is timestamp;
+    }
+
+    // Connection test path
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+
+    // Admin registry
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidAdminRole(incoming()) && incoming().userId == userId;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // Users collection (PII isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().userId == userId
+        && incoming().role == 'member'
+        && incoming().currentPoints == 0
+        && incoming().totalEarnedPoints == 0
+        && incoming().totalUsedPoints == 0
+        && incoming().todayEarnedPoints == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            (
+              // Action 1: Profile nickname update
+              incoming().diff(existing()).affectedKeys().hasOnly(['nickname', 'updatedAt']) ||
+              // Action 2: Listening point earn flush (bounded 1..50P per verified flush; 10P/min free, 1P/min owned)
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'currentPoints', 'totalEarnedPoints', 'todayEarnedPoints', 'todayDate', 'updatedAt'
+                ]) &&
+                incoming().currentPoints > existing().currentPoints &&
+                incoming().currentPoints - existing().currentPoints <= 50 &&
+                incoming().totalEarnedPoints - existing().totalEarnedPoints == incoming().currentPoints - existing().currentPoints &&
+                (
+                  (incoming().todayDate == existing().todayDate && incoming().todayEarnedPoints - existing().todayEarnedPoints == incoming().currentPoints - existing().currentPoints) ||
+                  (incoming().todayDate != existing().todayDate && incoming().todayEarnedPoints == incoming().currentPoints - existing().currentPoints)
+                ) &&
+                incoming().totalUsedPoints == existing().totalUsedPoints
+              ) ||
+              // Action 3: Audiobook point purchase deduction
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'currentPoints', 'totalUsedPoints', 'updatedAt'
+                ]) &&
+                incoming().currentPoints < existing().currentPoints &&
+                existing().currentPoints - incoming().currentPoints <= 100000 &&
+                incoming().totalUsedPoints - existing().totalUsedPoints == existing().currentPoints - incoming().currentPoints &&
+                incoming().totalEarnedPoints == existing().totalEarnedPoints
+              ) ||
+              // Action 4: Mock payment point charge
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'currentPoints', 'totalEarnedPoints', 'updatedAt'
+                ]) &&
+                incoming().currentPoints > existing().currentPoints &&
+                incoming().currentPoints - existing().currentPoints <= 100000 &&
+                incoming().totalEarnedPoints - existing().totalEarnedPoints == incoming().currentPoints - existing().currentPoints &&
+                incoming().totalUsedPoints == existing().totalUsedPoints
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Audiobook catalog
+    match /audiobooks/{audiobookId} {
+      allow get: if isValidId(audiobookId);
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(audiobookId)
+        && isAdmin()
+        && isValidAudiobook(incoming())
+        && incoming().audiobookId == audiobookId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(audiobookId)
+        && isAdmin()
+        && isValidAudiobook(incoming())
+        && incoming().audiobookId == existing().audiobookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(audiobookId) && isAdmin();
+    }
+
+    // Listening history
+    match /listeningHistory/{historyId} {
+      allow get: if isValidId(historyId) && isSignedIn() && (
+        (resource == null && historyId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(historyId)
+        && isSignedIn()
+        && isValidListeningHistory(incoming())
+        && incoming().historyId == historyId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(historyId)
+        && isSignedIn()
+        && isValidListeningHistory(incoming())
+        && incoming().historyId == existing().historyId
+        && incoming().userId == existing().userId
+        && incoming().audiobookId == existing().audiobookId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            incoming().actualListeningSeconds >= existing().actualListeningSeconds &&
+            incoming().earnedPoints >= existing().earnedPoints &&
+            incoming().earnedPoints - existing().earnedPoints <= 50 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'audiobookTitle', 'usageType', 'listeningDate', 'actualListeningSeconds',
+              'uncreditedSeconds', 'earnedPoints', 'lastPosition', 'completed', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(historyId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Point transactions ledger
+    match /pointTransactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isSignedIn() && ((resource != null && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(transactionId)
+        && isSignedIn()
+        && isValidPointTransaction(incoming())
+        && incoming().transactionId == transactionId
+        && (incoming().userId == request.auth.uid || isAdmin())
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(transactionId) && isAdmin() && isValidPointTransaction(incoming());
+      allow delete: if isValidId(transactionId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Bookmarks
+    match /bookmarks/{bookmarkId} {
+      allow get: if isValidId(bookmarkId) && isSignedIn() && ((resource != null && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(bookmarkId)
+        && isSignedIn()
+        && isValidBookmark(incoming())
+        && incoming().bookmarkId == bookmarkId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(bookmarkId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Purchases
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && isSignedIn() && (
+        (resource == null && purchaseId.matches('^' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) ||
+        (resource != null && existing().userId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(purchaseId)
+        && isSignedIn()
+        && isValidPurchase(incoming())
+        && incoming().purchaseId == purchaseId
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'completed'
+        && incoming().purchasedAt == request.time;
+
+      allow update: if isValidId(purchaseId) && isAdmin() && isValidPurchase(incoming());
+      allow delete: if isValidId(purchaseId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Mock payments
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && ((resource != null && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isValidId(paymentId)
+        && isSignedIn()
+        && isValidPayment(incoming())
+        && incoming().paymentId == paymentId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isValidId(paymentId) && isAdmin() && isValidPayment(incoming());
+      allow delete: if isValidId(paymentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Configurable app settings
+    match /appConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if resource.data.isActive == true || isAdmin();
+      allow create: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isValidId(configId) && isAdmin() && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+  }
+}

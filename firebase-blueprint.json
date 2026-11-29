@@ -1,0 +1,256 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Registered library member account and point wallet balance",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "nickname": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "currentPoints": { "type": "integer" },
+        "totalEarnedPoints": { "type": "integer" },
+        "totalUsedPoints": { "type": "integer" },
+        "todayEarnedPoints": { "type": "integer" },
+        "todayDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "role": { "type": "string", "enum": ["member", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "email",
+        "nickname",
+        "currentPoints",
+        "totalEarnedPoints",
+        "totalUsedPoints",
+        "todayEarnedPoints",
+        "todayDate",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Explicit admin access record keyed by Firebase UID",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "grantedAt"]
+    },
+    "Audiobook": {
+      "title": "Audiobook",
+      "description": "Audiobook catalog entry with free/paid status and media attachment metadata",
+      "type": "object",
+      "properties": {
+        "audiobookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "narrator": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "coverImage": { "type": "string", "maxLength": 1000 },
+        "audioFile": { "type": "string", "maxLength": 1000 },
+        "duration": { "type": "integer" },
+        "category": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isFree": { "type": "boolean" },
+        "pointPrice": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "featuredTag": { "type": "string", "maxLength": 40 },
+        "audioStatus": { "type": "string", "enum": ["attached", "test_stream"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "audiobookId",
+        "title",
+        "author",
+        "narrator",
+        "description",
+        "coverImage",
+        "audioFile",
+        "duration",
+        "category",
+        "isFree",
+        "pointPrice",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ListeningHistory": {
+      "title": "ListeningHistory",
+      "description": "Per-user per-audiobook listening progress, cumulative seconds, and earned points",
+      "type": "object",
+      "properties": {
+        "historyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audiobookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audiobookTitle": { "type": "string", "maxLength": 120 },
+        "usageType": { "type": "string", "enum": ["free", "purchased"] },
+        "listeningDate": { "type": "string", "maxLength": 16, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "actualListeningSeconds": { "type": "integer" },
+        "uncreditedSeconds": { "type": "integer" },
+        "earnedPoints": { "type": "integer" },
+        "lastPosition": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "historyId",
+        "userId",
+        "audiobookId",
+        "audiobookTitle",
+        "usageType",
+        "listeningDate",
+        "actualListeningSeconds",
+        "uncreditedSeconds",
+        "earnedPoints",
+        "lastPosition",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PointTransaction": {
+      "title": "PointTransaction",
+      "description": "Immutable point earning, spending, or mock charge ledger entry",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionType": {
+          "type": "string",
+          "enum": ["listening_earn", "audiobook_purchase", "mock_charge", "admin_adjustment"]
+        },
+        "points": { "type": "integer" },
+        "balanceAfter": { "type": "integer" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "audiobookId": { "type": "string", "maxLength": 128 },
+        "verificationSig": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "transactionId",
+        "userId",
+        "transactionType",
+        "points",
+        "balanceAfter",
+        "description",
+        "createdAt"
+      ]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "User playback bookmark position for an audiobook",
+      "type": "object",
+      "properties": {
+        "bookmarkId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audiobookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audiobookTitle": { "type": "string", "maxLength": 120 },
+        "playbackPosition": { "type": "integer" },
+        "note": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookmarkId", "userId", "audiobookId", "audiobookTitle", "playbackPosition", "createdAt"]
+    },
+    "Purchase": {
+      "title": "Purchase",
+      "description": "Permanent ownership record for a point-purchased audiobook",
+      "type": "object",
+      "properties": {
+        "purchaseId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audiobookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "audiobookTitle": { "type": "string", "maxLength": 120 },
+        "pointPrice": { "type": "integer" },
+        "purchasedAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["completed", "refunded"] }
+      },
+      "required": ["purchaseId", "userId", "audiobookId", "audiobookTitle", "pointPrice", "purchasedAt", "status"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Mock point charge transaction record without storing sensitive financial credentials",
+      "type": "object",
+      "properties": {
+        "paymentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "packageName": { "type": "string", "maxLength": 40 },
+        "paymentMethod": { "type": "string", "enum": ["bank_transfer", "credit_card"] },
+        "payerLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "paymentAmount": { "type": "integer" },
+        "chargedPoints": { "type": "integer" },
+        "paymentStatus": { "type": "string", "enum": ["mock_completed"] },
+        "transactionNumber": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "paymentId",
+        "userId",
+        "packageName",
+        "paymentMethod",
+        "payerLabel",
+        "paymentAmount",
+        "chargedPoints",
+        "paymentStatus",
+        "transactionNumber",
+        "createdAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Configurable point charge package catalog managed by administrators",
+      "type": "object",
+      "properties": {
+        "configId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isActive": { "type": "boolean" },
+        "packagesJson": { "type": "string", "maxLength": 4000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["configId", "isActive", "packagesJson", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private member profile and point wallet balances"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Admin role assignment lookup"
+    },
+    "/audiobooks/{audiobookId}": {
+      "schema": { "$ref": "#/entities/Audiobook" },
+      "description": "Audiobook library catalog"
+    },
+    "/listeningHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/ListeningHistory" },
+      "description": "User listening session totals and resume positions"
+    },
+    "/pointTransactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/PointTransaction" },
+      "description": "Immutable point ledger entries"
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "User playback bookmarks"
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/Purchase" },
+      "description": "User audiobook ownership records"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Mock point top-up payment history"
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Admin-configurable point package definitions"
+    }
+  }
+}
